@@ -19,6 +19,7 @@ _DROP_RE = re.compile(
     r"|sales|account\s+executive|marketing|copywriter"
     r"|logistics|supply\s+chain|(?<!data[\s-])warehouse|customs"
     r"|mechanical|electrical\s+design|wiring|harness|manufacturing(?!\s+(?:it|software|execution|systems)\b)|production\s+planner|plant(?!\s+(?:it|software)\b)|facility|receptionist|assistant\s+to"
+    r"|embedded|firmware|autosar|microcontrollers?|mcu|ecu|(?:free)?rtos|fpga"
     r"|german\s+speaker|with\s+german|german\s+language"
     r")\b",
     re.IGNORECASE,
@@ -33,7 +34,7 @@ _SYSTEM_SUFFIX = (
 
 
 def regex_prefilter(jobs: list[dict]) -> list[dict]:
-    """Drop jobs whose title matches excluded seniority, department, or language terms."""
+    """Drop jobs whose title matches excluded seniority, department, embedded, or language terms."""
     return [j for j in jobs if not _DROP_RE.search(j["title"])]
 
 

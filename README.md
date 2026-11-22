@@ -19,7 +19,7 @@ Out of the box, it watches **24 employers across Romania** (defaulting to **Timi
 ```text
 25 company endpoints (8 threads, filtered by CityFilter in cities.py)
   └─► per-source deduplication & error collection (state.py)
-        └─► regex pre-filter: drop senior/non-tech/German titles (filter.py)
+        └─► regex pre-filter: drop senior/non-tech/embedded/German titles (filter.py)
               └─► LLM tiering in chunks of 200 using preferences.md (filter.py)
                     └─► plain-text tiered digest via Gmail SMTP / --dry-run (mailer.py)
 ```
@@ -42,7 +42,7 @@ OPSWAT
 === OTHER TECH ROLES (1) ===
 
 Bosch
-- Embedded C++ Developer (Timișoara, Romania)
+- QA Automation Engineer (Timișoara, Romania)
   https://jobs.smartrecruiters.com/BoschGroup/abc123
 ```
 
@@ -135,6 +135,7 @@ Replace [`preferences.md`](preferences.md) with your own background, tech stack,
 [`_DROP_RE`](src/job_radar/filter.py) in `src/job_radar/filter.py` runs **before** the LLM ever sees a title. It currently drops:
 - Seniority terms (`senior`, `sr`, `lead`, `principal`, `staff`, `architect`, `manager`, `director`, `head of`, `vp`, `chief`, `expert`)
 - Non-engineering departments (HR, finance/accounting, procurement, legal, sales/marketing, logistics/warehouse, mechanical/manufacturing/plant)
+- Embedded roles (`embedded`, `firmware`, `autosar`, `microcontroller`/`mcu`, `ecu`, `rtos`/`freertos`, `fpga`)
 - Titles explicitly requiring German (`german speaker`, `with german`, `german language`)
 
 If you are targeting Senior/Lead roles, speak German, or want non-SWE roles, edit or remove those patterns in [`src/job_radar/filter.py`](src/job_radar/filter.py) (and update `tests/test_filter.py` to match) — editing `preferences.md` alone will not recover roles dropped by `_DROP_RE`.
