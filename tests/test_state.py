@@ -36,3 +36,16 @@ def test_failure_with_empty_exception_message_uses_class_name():
 def test_empty_result_omitted_and_not_broken():
     jobs, notes = collect_results({"Intel": []})
     assert (jobs, notes) == ([], [])
+
+
+def test_http_status_failure_note_names_host_and_retries():
+    import httpx
+    import pytest
+
+    req = httpx.Request("GET", "https://careers.qualcomm.com/api/x")
+    with pytest.raises(httpx.HTTPStatusError) as exc:
+        httpx.Response(429, request=req).raise_for_status()
+    _, notes = collect_results({"Qualcomm": exc.value})
+    assert notes == [
+        "Qualcomm check broke: 429 Too Many Requests from careers.qualcomm.com after retries"
+    ]
