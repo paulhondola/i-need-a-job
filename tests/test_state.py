@@ -49,3 +49,32 @@ def test_http_status_failure_note_names_host_and_retries():
     assert notes == [
         "Qualcomm check broke: 429 Too Many Requests from careers.qualcomm.com after retries"
     ]
+
+
+def test_empty_url_rejects_the_whole_source():
+    jobs, notes = collect_results({"Nokia": [{**job("1"), "url": ""}]})
+    assert jobs == []
+    assert len(notes) == 1
+    assert notes[0].startswith("Nokia check broke: job missing url:")
+
+
+def test_whitespace_title_rejects_the_source():
+    jobs, notes = collect_results({"Nokia": [job("1"), {**job("2"), "title": "  "}]})
+    assert jobs == []
+    assert "job missing title" in notes[0]
+
+
+def test_missing_id_key_rejects_the_source():
+    bad = job("1")
+    del bad["id"]
+    jobs, notes = collect_results({"Nokia": [bad]})
+    assert jobs == []
+    assert "job missing id" in notes[0]
+
+
+def test_bad_source_does_not_affect_good_source():
+    jobs, notes = collect_results(
+        {"Bad": [{**job("1"), "url": ""}], "Good": [job("2", "Good")]}
+    )
+    assert [j["id"] for j in jobs] == ["2"]
+    assert len(notes) == 1 and notes[0].startswith("Bad check broke")
