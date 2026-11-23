@@ -1,6 +1,7 @@
 import re
 
 import httpx
+import pytest
 
 from job_radar.cities import parse_city_filter
 from job_radar.sources import oracle
@@ -149,3 +150,66 @@ def test_oracle_filters_by_custom_city_filter(monkeypatch):
         city_filter=parse_city_filter(["all"]),
     )
     assert [j["id"] for j in all_ro] == ["11", "12", "13"]
+
+
+def _serve(monkeypatch, payload):
+    monkeypatch.setattr(
+        oracle,
+        "HTTP",
+        httpx.Client(
+            transport=httpx.MockTransport(lambda req: httpx.Response(200, json=payload))
+        ),
+    )
+
+
+def _fetch(**kwargs):
+    return oracle.fetch(
+        api_host="example.fa.ocs.oraclecloud.com",
+        site="CX_1",
+        job_url_prefix="https://careers.example.com/job/",
+        company="ExampleCo",
+        **kwargs,
+    )
+
+
+def test_oracle_missing_title_raises_validation_error_with_path(monkeypatch):
+    import pydantic
+
+    _serve(
+        monkeypatch,
+        {
+            "items": [
+                {
+                    "TotalJobsCount": 1,
+                    "requisitionList": [{"Id": "1", "PrimaryLocation": "Timisoara"}],
+                }
+            ]
+        },
+    )
+    with pytest.raises(pydantic.ValidationError) as exc:
+        _fetch()
+    assert "items.0.requisitionList.0.Title" in str(exc.value)
+
+
+def test_oracle_tolerates_int_id_extra_fields_and_null_secondary(monkeypatch):
+    _serve(
+        monkeypatch,
+        {
+            "items": [
+                {
+                    "TotalJobsCount": 1,
+                    "Extra": 1,
+                    "requisitionList": [
+                        {
+                            "Id": 77,
+                            "Title": "T",
+                            "PrimaryLocation": "Timisoara, Romania",
+                            "secondaryLocations": None,
+                            "PostedDate": "x",
+                        }
+                    ],
+                }
+            ]
+        },
+    )
+    assert [j["id"] for j in _fetch()] == ["77"]

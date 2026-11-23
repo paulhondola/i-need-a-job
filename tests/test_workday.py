@@ -111,3 +111,88 @@ def test_workday_multi_city_passes_all_matched_facet_ids(monkeypatch):
     )
     assert seen_facets == [{"locations": ["loc-tm", "loc-b"]}]
     assert len(jobs) == 1
+
+
+def _fetch_with(monkeypatch, handler):
+    monkeypatch.setattr(
+        workday, "HTTP", httpx.Client(transport=httpx.MockTransport(handler))
+    )
+    return workday.fetch(
+        host="intel.wd1.myworkdayjobs.com",
+        tenant="intel",
+        site="External",
+        company="Intel",
+    )
+
+
+def test_workday_facets_response_missing_facets_raises_validation_error(monkeypatch):
+    import pydantic
+    import pytest
+
+    with pytest.raises(pydantic.ValidationError) as exc:
+        _fetch_with(monkeypatch, lambda req: httpx.Response(200, json={"total": 0}))
+    assert "facets" in str(exc.value)
+
+
+def test_workday_jobs_page_missing_postings_raises_validation_error(monkeypatch):
+    import pydantic
+    import pytest
+
+    facets = {
+        "facets": [
+            {
+                "facetParameter": "locationMainGroup",
+                "values": [
+                    {
+                        "facetParameter": "locations",
+                        "values": [{"id": "tm", "descriptor": "Romania, Timisoara"}],
+                    }
+                ],
+            }
+        ]
+    }
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if json.loads(req.content)["appliedFacets"] == {}:
+            return httpx.Response(200, json=facets)
+        return httpx.Response(200, json={"total": 1})
+
+    with pytest.raises(pydantic.ValidationError) as exc:
+        _fetch_with(monkeypatch, handler)
+    assert "jobPostings" in str(exc.value)
+
+
+def test_workday_postings_without_path_or_title_are_skipped_not_errors(monkeypatch):
+    facets = {
+        "facets": [
+            {
+                "facetParameter": "locationMainGroup",
+                "values": [
+                    {
+                        "facetParameter": "locations",
+                        "values": [{"id": "tm", "descriptor": "Romania, Timisoara"}],
+                    },
+                    {"facetParameter": "other", "values": []},
+                ],
+                "extra": 1,
+            }
+        ]
+    }
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if json.loads(req.content)["appliedFacets"] == {}:
+            return httpx.Response(200, json=facets)
+        return httpx.Response(
+            200,
+            json={
+                "total": 3,
+                "jobPostings": [
+                    {"bulletFields": ["R1"]},
+                    {"title": "No path"},
+                    posting(1),
+                ],
+            },
+        )
+
+    jobs = _fetch_with(monkeypatch, handler)
+    assert [j["id"] for j in jobs] == ["JR1"]

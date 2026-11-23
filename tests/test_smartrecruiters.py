@@ -62,3 +62,62 @@ def test_smartrecruiters_custom_city_and_all_keeps_unlisted_romania_town(monkeyp
         city_filter=parse_city_filter(["all"]),
     )
     assert [j["id"] for j in all_ro] == ["1", "2", "3", "4"]
+
+
+def _serve(monkeypatch, page):
+    monkeypatch.setattr(
+        smartrecruiters,
+        "HTTP",
+        httpx.Client(
+            transport=httpx.MockTransport(lambda req: httpx.Response(200, json=page))
+        ),
+    )
+
+
+def test_smartrecruiters_missing_name_raises_validation_error_with_path(monkeypatch):
+    import pydantic
+    import pytest
+
+    _serve(
+        monkeypatch,
+        {
+            "totalFound": 1,
+            "content": [
+                {
+                    "id": "1",
+                    "location": {"city": "Timisoara"},
+                    "company": {"identifier": "X"},
+                }
+            ],
+        },
+    )
+    with pytest.raises(pydantic.ValidationError) as exc:
+        smartrecruiters.fetch(slug="x", company="X")
+    assert "content.0.name" in str(exc.value)
+
+
+def test_smartrecruiters_tolerates_null_location_parts_and_extra_fields(monkeypatch):
+    _serve(
+        monkeypatch,
+        {
+            "totalFound": 2,
+            "offset": 0,
+            "content": [
+                {
+                    "id": "1",
+                    "name": "Remote role",
+                    "location": {"remote": True, "city": None, "fullLocation": None},
+                    "company": {"identifier": "X", "name": "X Corp"},
+                    "department": {"label": "eng"},
+                },
+                {
+                    "id": "2",
+                    "name": "Cluj role",
+                    "location": {"city": "Cluj-Napoca"},
+                    "company": {"identifier": "X"},
+                },
+            ],
+        },
+    )
+    jobs = smartrecruiters.fetch(slug="x", company="X")
+    assert [(j["id"], j["location"]) for j in jobs] == [("1", "Romania")]

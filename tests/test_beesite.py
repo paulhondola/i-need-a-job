@@ -100,3 +100,55 @@ def test_beesite_matches_multi_location_posting_and_ignores_null_entries(monkeyp
         ("10", "Bucharest; Timisoara"),
         ("11", ""),
     ]
+
+
+def _serve_items(monkeypatch, items):
+    payload = {"SearchResult": {"SearchResultItems": items}}
+    monkeypatch.setattr(
+        beesite,
+        "HTTP",
+        httpx.Client(
+            transport=httpx.MockTransport(lambda req: httpx.Response(200, json=payload))
+        ),
+    )
+
+
+def _descriptor_item(**descriptor):
+    return {
+        "MatchedObjectDescriptor": {
+            "ID": "1",
+            "PositionTitle": "Dev",
+            "PositionURI": "https://jobs.porsche.com/x",
+            "ParentOrganizationName": "Porsche Engineering",
+            "PositionLocation": [{"CityName": "Timisoara"}],
+            **descriptor,
+        }
+    }
+
+
+def test_beesite_missing_title_raises_validation_error_with_path(monkeypatch):
+    import pydantic
+    import pytest
+
+    item = _descriptor_item()
+    del item["MatchedObjectDescriptor"]["PositionTitle"]
+    _serve_items(monkeypatch, [item])
+    with pytest.raises(pydantic.ValidationError) as exc:
+        beesite.fetch_porsche()
+    assert (
+        "SearchResult.SearchResultItems.0.MatchedObjectDescriptor.PositionTitle"
+        in str(exc.value)
+    )
+
+
+def test_beesite_tolerates_null_and_non_dict_locations_and_int_id(monkeypatch):
+    _serve_items(
+        monkeypatch,
+        [
+            _descriptor_item(
+                ID=5, PositionLocation=[None, "junk", {"CityName": "Timisoara"}]
+            ),
+            _descriptor_item(ID="6", PositionLocation=None, Extra={"a": 1}),
+        ],
+    )
+    assert [j["id"] for j in beesite.fetch_porsche()] == ["5"]
