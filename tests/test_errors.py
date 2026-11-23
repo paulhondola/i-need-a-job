@@ -77,3 +77,7 @@ def test_validation_error_shows_first_path_and_message():
 def test_other_exceptions_keep_message_or_class_name():
     assert describe_error(RuntimeError("key expired")) == "key expired"
     assert describe_error(RuntimeError()) == "RuntimeError"
+
+
+def test_httpx_error_without_request_falls_back_to_class_name():
+    assert describe_error(httpx.ReadTimeout("")) == "ReadTimeout"
