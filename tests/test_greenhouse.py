@@ -90,3 +90,47 @@ def test_greenhouse_filters_by_custom_city_filter(monkeypatch):
         city_filter=parse_city_filter(["timisoara,bucharest"]),
     )
     assert [j["id"] for j in both] == ["103", "104"]
+
+
+def _serve(monkeypatch, payload):
+    import httpx
+
+    monkeypatch.setattr(
+        greenhouse,
+        "HTTP",
+        httpx.Client(
+            transport=httpx.MockTransport(lambda req: httpx.Response(200, json=payload))
+        ),
+    )
+
+
+def test_greenhouse_payload_missing_field_raises_validation_error_with_path(
+    monkeypatch,
+):
+    import pydantic
+    import pytest
+
+    _serve(monkeypatch, {"jobs": [{"id": 1, "title": "T", "location": None}]})
+    with pytest.raises(pydantic.ValidationError) as exc:
+        greenhouse.fetch(board="acme", company="Acme")
+    assert "jobs.0.absolute_url" in str(exc.value)
+
+
+def test_greenhouse_tolerates_extra_and_null_optional_fields(monkeypatch):
+    _serve(
+        monkeypatch,
+        {
+            "jobs": [
+                {
+                    "id": 5,
+                    "title": "T",
+                    "absolute_url": "u",
+                    "location": {"name": "Timisoara", "extra": 1},
+                    "internal_job_id": 9,
+                }
+            ],
+            "meta": {"total": 1},
+        },
+    )
+    jobs = greenhouse.fetch(board="acme", company="Acme")
+    assert [j["id"] for j in jobs] == ["5"]
