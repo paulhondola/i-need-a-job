@@ -71,7 +71,9 @@ def llm_filter(jobs: list[dict], preferences: str) -> dict[str, list[dict]]:
             ],
         }
         resp = HTTP.post(url, headers=headers, json=payload, timeout=30)
-        resp.raise_for_status()
+        if resp.is_error:
+            # Groq explains 400s (bad JSON, oversized prompt, unknown model) only in the body.
+            raise RuntimeError(f"LLM API {resp.status_code}: {resp.text[:500]}")
         content = resp.json()["choices"][0]["message"]["content"]
         parsed = json.loads(content)
         if not isinstance(parsed, dict) or (

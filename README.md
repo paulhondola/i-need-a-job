@@ -2,13 +2,13 @@
 
 A stateless daily job radar that queries employers' careers APIs directly, filters and ranks matching roles with a regex + LLM pipeline, and emails a plain-text digest via GitHub Actions.
 
-Out of the box, it watches **24 employers across Romania** (defaulting to **Timișoara**, configurable to any Romanian city, multiple cities, or all of Romania) for early-career software, AI, and data roles — and is structured so you can fork it and adapt it to your own profile, company list, or country.
+Out of the box, it watches **25 employers across Romania** (defaulting to **Timișoara**, configurable to any Romanian city, multiple cities, or all of Romania) for early-career software, AI, and data roles — and is structured so you can fork it and adapt it to your own profile, company list, or country.
 
 ## Features
 
-- **Direct ATS APIs, no browser scraping** — talks to JSON/XML/RSS endpoints across 8 reusable ATS adapters (`Greenhouse`, `Lever`, `Oracle Recruiting Cloud`, `Personio`, `SAP SuccessFactors`, `SmartRecruiters`, `Teamtailor`, `Workday`) plus 3 custom career boards.
+- **Direct ATS APIs, no browser scraping** — talks to JSON/XML/RSS endpoints across 9 reusable ATS adapters (`Eightfold`, `Greenhouse`, `Lever`, `Oracle Recruiting Cloud`, `Personio`, `SAP SuccessFactors`, `SmartRecruiters`, `Teamtailor`, `Workday`) plus 3 custom career boards.
 - **Flexible Romanian city filtering** — filter by one city, multiple cities (`timisoara,cluj`), or country-wide (`all` / `romania`), with built-in diacritic folding and aliases for 15 Romanian tech hubs plus automatic inclusion of Romania-remote roles.
-- **Concurrent & fault-isolated** — fetches all 25 endpoints in parallel (`8` worker threads). If one board breaks, the others still deliver and the error is appended to the bottom of that day's email (`<source> check broke: ...`).
+- **Concurrent & fault-isolated** — fetches all 26 endpoints in parallel (`8` worker threads). If one board breaks, the others still deliver and the error is appended to the bottom of that day's email (`<source> check broke: ...`).
 - **Stateless daily digest** — no database or state-commit churn; each run sends the current filtered openings and stays silent if nothing matches (and nothing broke).
 - **Two-stage hybrid filtering** — a deterministic regex pre-filter removes obvious mismatches at zero token cost before an OpenAI-compatible LLM classifies surviving titles against [`preferences.md`](preferences.md) into `BEST MATCHES`, `OTHER TECH ROLES`, or dropped.
 - **Graceful LLM fallback** — if `LLM_API_KEY` is missing or the provider errors/rate-limits, all regex-surviving jobs still arrive under `OTHER TECH ROLES` with an `llm filter broke: ...` note.
@@ -17,7 +17,7 @@ Out of the box, it watches **24 employers across Romania** (defaulting to **Timi
 ## How It Works
 
 ```text
-25 company endpoints (8 threads, filtered by CityFilter in cities.py)
+26 company endpoints (8 threads, filtered by CityFilter in cities.py)
   └─► per-source deduplication & error collection (state.py)
         └─► regex pre-filter: drop senior/non-tech/embedded/German titles (filter.py)
               └─► LLM tiering in chunks of 200 using preferences.md (filter.py)
@@ -180,7 +180,7 @@ The other 7 adapters (`greenhouse`, `lever`, `oracle`, `personio`, `successfacto
 ## Tracked Companies (Default List)
 
 <details>
-<summary>24 companies / 25 endpoints currently configured (click to expand)</summary>
+<summary>25 companies / 26 endpoints currently configured (click to expand)</summary>
 
 | Company | Adapter | Notes |
 | --- | --- | --- |
@@ -203,6 +203,7 @@ The other 7 adapters (`greenhouse`, `lever`, `oracle`, `personio`, `successfacto
 | NTT DATA | `successfactors` | |
 | OPSWAT | `greenhouse` | |
 | Porsche | `beesite` | Custom Beesite search API |
+| Qualcomm | `eightfold` | Public `/api/pcsx/search` endpoint; Romania searched, city filtered client-side |
 | rinf.tech | `rinf` | Custom HTML board parser |
 | SAP | `smartrecruiters` + `successfactors` | Tracked on both new and legacy sites during migration |
 | Schaeffler | `successfactors` | |

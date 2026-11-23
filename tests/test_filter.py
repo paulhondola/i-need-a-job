@@ -270,3 +270,23 @@ def test_default_preferences_file_exists():
     assert DEFAULT_PREFERENCES_PATH.is_file()
     text = DEFAULT_PREFERENCES_PATH.read_text(encoding="utf-8")
     assert "best" in text and "other" in text
+
+
+def test_llm_filter_http_error_includes_response_body(monkeypatch):
+    monkeypatch.setenv("LLM_API_KEY", "test-key")
+
+    def fake_post(url, *, headers, json, timeout):
+        return httpx.Response(
+            400,
+            json={
+                "error": {
+                    "message": "Failed to generate JSON",
+                    "code": "json_validate_failed",
+                }
+            },
+            request=httpx.Request("POST", url),
+        )
+
+    monkeypatch.setattr("job_radar.filter.HTTP.post", fake_post)
+    _tiered, notes = filter_jobs([titled_job("1", "Python Intern")])
+    assert "json_validate_failed" in notes[0]

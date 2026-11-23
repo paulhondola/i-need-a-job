@@ -9,6 +9,7 @@ from typing import Protocol
 from job_radar.cities import DEFAULT_CITY_FILTER, CityFilter
 from job_radar.sources import (
     beesite,
+    eightfold,
     greenhouse,
     lever,
     oracle,
@@ -103,4 +104,10 @@ FETCHERS: dict[str, Fetcher] = {
     ),
     # No Timișoara roles on its board today, but its R&D centre is there.
     "Huf": partial(successfactors.fetch, host="jobs.huf-group.com", company="Huf"),
+    "Qualcomm": partial(
+        eightfold.fetch,
+        host="careers.qualcomm.com",
+        domain="qualcomm.com",
+        company="Qualcomm",
+    ),
 }
