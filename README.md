@@ -10,9 +10,9 @@ Out of the box, it watches **25 employers across Romania** (defaulting to **Timi
 - **Flexible Romanian city filtering** — filter by one city, multiple cities (`timisoara,cluj`), or country-wide (`all` / `romania`), with built-in diacritic folding and aliases for 15 Romanian tech hubs plus automatic inclusion of Romania-remote roles.
 - **Concurrent & fault-isolated** — fetches all 26 endpoints in parallel (`8` worker threads). If one board breaks, the others still deliver and the error is appended to the bottom of that day's email (`<source> check broke: ...`).
 - **Stateless daily digest** — no database or state-commit churn; each run sends the current filtered openings and stays silent if nothing matches (and nothing broke).
-- **Two-stage hybrid filtering** — a deterministic regex pre-filter removes obvious mismatches at zero token cost before an OpenAI-compatible LLM classifies surviving titles against [`preferences.md`](preferences.md) into `BEST MATCHES`, `OTHER TECH ROLES`, or dropped.
-- **Graceful LLM fallback** — if `LLM_API_KEY` is missing or the provider errors/rate-limits, all regex-surviving jobs still arrive under `OTHER TECH ROLES` with an `llm filter broke: ...` note.
-- **Zero-cost stack** — runs on GitHub Actions' free tier, any OpenAI-compatible free/cheap API (defaults to Groq), and Gmail SMTP. Minimal runtime footprint: Python ≥ 3.12, `httpx`, and `python-dotenv`.
+- **Two-stage hybrid filtering** — a deterministic regex pre-filter removes obvious mismatches at zero token cost before Groq's LLM API classifies surviving titles against [`preferences.md`](preferences.md) into `BEST MATCHES`, `OTHER TECH ROLES`, or dropped.
+- **Graceful LLM fallback** — if `LLM_API_KEY` is missing or Groq errors/rate-limits, all regex-surviving jobs still arrive under `OTHER TECH ROLES` with a specific `llm filter broke: ...` note (and `json_validate_failed` glitches are automatically retried once).
+- **Zero-cost stack** — runs on GitHub Actions' free tier, Groq's free/cheap API, and Gmail SMTP. Runtime dependencies: Python ≥ 3.12, `httpx`, `httpx-retries`, `pydantic`, `groq`, and `python-dotenv`.
 
 ## How It Works
 
@@ -86,36 +86,35 @@ uv run python -m job_radar --dry-run --city all
 | --- | --- | --- | --- | --- |
 | `SMTP_USER` | Secret | Yes (for email) | — | Gmail address used as both `From` and `To` |
 | `SMTP_PASS` | Secret | Yes (for email) | — | Gmail App Password |
-| `LLM_API_KEY` | Secret | Recommended | — | Bearer token for the LLM API (falls back to regex-only if unset) |
+| `LLM_API_KEY` | Secret | Recommended | — | Groq API key (falls back to regex-only if unset) |
 | `CITIES` | Variable | No | `Timișoara` | Comma-separated Romanian cities (e.g. `timisoara,cluj`) or `all` *(GitHub Actions only; locally use `--city`)* |
-| `LLM_BASE_URL` | Variable | No | `https://api.groq.com/openai/v1` | OpenAI-compatible API base URL |
-| `LLM_MODEL` | Variable | No | `openai/gpt-oss-120b` | Model name sent to `/chat/completions` |
+| `LLM_BASE_URL` | Variable | No | `https://api.groq.com` | Groq API base URL (a trailing `/openai/v1` is stripped automatically) |
+| `LLM_MODEL` | Variable | No | `openai/gpt-oss-120b` | Groq model name (must support JSON mode) |
 
 4. **Test the workflow**: open **Actions → `check jobs` → Run workflow** (you can optionally enter a `city` input to override `CITIES` for that single run). Once enabled on your fork, GitHub Actions runs daily at `08:00 UTC` (and runs `pytest` before each fetch).
 
-### Using a Different LLM Provider
+### Groq Configuration & Error Notes
 
-Any OpenAI-compatible `/chat/completions` endpoint that supports `response_format: {"type": "json_object"}` works. Set `LLM_API_KEY` plus `LLM_BASE_URL` and `LLM_MODEL`:
+LLM tiering uses the official `groq` Python SDK (`max_retries=3`), batching up to 200 titles per call to stay under free-tier token limits. Set `LLM_API_KEY`, and optionally override `LLM_MODEL` or `LLM_BASE_URL` (for a Groq-compatible proxy; a trailing `/openai/v1` is accepted):
 
 ```dotenv
-# Groq (default — free tier; jobs are batched in chunks of 200 to stay under 12k TPM)
 LLM_API_KEY=gsk_...
-
-# OpenAI
-LLM_BASE_URL=https://api.openai.com/v1
-LLM_MODEL=gpt-4o-mini
-LLM_API_KEY=sk-...
-
-# OpenRouter
-LLM_BASE_URL=https://openrouter.ai/api/v1
-LLM_MODEL=openai/gpt-4o-mini
-LLM_API_KEY=sk-or-...
-
-# Local Ollama (local runs only)
-LLM_BASE_URL=http://localhost:11434/v1
-LLM_MODEL=qwen2.5:14b
-LLM_API_KEY=ollama
+# LLM_MODEL=openai/gpt-oss-120b
+# LLM_BASE_URL=https://api.groq.com
 ```
+
+#### Errors you may see in the digest footer
+
+Both company endpoints (`client.py` with `httpx-retries`, up to 3 retries on `429`/`5xx` respecting `Retry-After` capped at 30 s) and the LLM step isolate failures and append a single diagnostic line to the bottom of the email:
+
+- `<Company> check broke: 429 Too Many Requests from <host> after retries` — endpoint rate-limited even after retries.
+- `<Company> check broke: timed out reaching <host>` / `could not reach <host>: <ErrorType>` — network or timeout failure.
+- `<Company> check broke: response was not valid JSON (endpoint may be down or blocking requests)` — HTML maintenance or bot-challenge page returned instead of JSON.
+- `<Company> check broke: response shape changed: <field.path>: <reason>` — upstream JSON schema changed (validated via `pydantic`).
+- `<Company> check broke: job missing <id|title|url>: ...` — adapter returned an incomplete job record.
+- `llm filter broke: rate limited (429) after retries; retry-after=<n>s` — Groq rate limit exhausted.
+- `llm filter broke: bad request: <code>: <message>` — Groq `400` error (note: `json_validate_failed` is retried once per chunk before falling back).
+- `llm filter broke: could not reach Groq: <cause>` / `Groq <status>: <message>` — connection or server error from Groq.
 
 ## Customizing for Your Own Job Search
 
@@ -148,6 +147,7 @@ Tracked companies live in `FETCHERS` inside [`src/job_radar/sources/__init__.py`
 
 | Adapter (`src/job_radar/sources/`) | Required arguments | Example |
 | --- | --- | --- |
+| `eightfold.fetch` | `host`, `domain`, `company` | `partial(eightfold.fetch, host="careers.qualcomm.com", domain="qualcomm.com", company="Qualcomm")` |
 | `greenhouse.fetch` | `board`, `company` | `partial(greenhouse.fetch, board="opswat", company="OPSWAT")` |
 | `lever.fetch` | `slug`, `company` *(opt: `api_host="api.eu.lever.co"`)* | `partial(lever.fetch, slug="everseen", company="Everseen", api_host="api.eu.lever.co")` |
 | `oracle.fetch` | `api_host`, `site`, `job_url_prefix`, `company` | `partial(oracle.fetch, api_host="...", site="CX_1", job_url_prefix="...", company="Nokia")` |
@@ -164,7 +164,8 @@ Tracked companies live in `FETCHERS` inside [`src/job_radar/sources/__init__.py`
 Any Romanian city works without code edits. To adapt the repo to another country:
 
 1. **City catalog & country matching:** update `ROMANIAN_CITIES`, `DEFAULT_CITY_FILTER`, and the `Romania`/`RO` checks in [`src/job_radar/cities.py`](src/job_radar/cities.py).
-2. **Country-scoped API queries in 4 fetchers:** update or remove the Romania query parameters in:
+2. **Country-scoped API queries in 5 fetchers:** update or remove the Romania query parameters in:
+   - [`src/job_radar/sources/eightfold.py`](src/job_radar/sources/eightfold.py) (`location="Romania"`)
    - [`src/job_radar/sources/smartrecruiters.py`](src/job_radar/sources/smartrecruiters.py) (`country="ro"`)
    - [`src/job_radar/sources/beesite.py`](src/job_radar/sources/beesite.py) (Porsche `Country=176`)
    - [`src/job_radar/sources/telekom.py`](src/job_radar/sources/telekom.py) (`location="Romania"`)
@@ -227,11 +228,12 @@ The other 7 adapters (`greenhouse`, `lever`, `oracle`, `personio`, `successfacto
 │   ├── __main__.py              # CLI entry point (`python -m job_radar`)
 │   ├── runner.py                # CLI (`--dry-run`, `--city`) & concurrent run orchestration
 │   ├── cities.py                # Romanian city catalog, alias/diacritic folding & CityFilter
-│   ├── client.py                # Shared httpx.Client
-│   ├── state.py                 # Per-source deduplication & error note collection
-│   ├── filter.py                # Regex pre-filter & OpenAI-compatible LLM tiering
+│   ├── client.py                # Shared retrying httpx.Client (`httpx-retries`)
+│   ├── errors.py                # Human-readable error formatting for digest notes
+│   ├── state.py                 # Per-source output validation, deduplication & error collection
+│   ├── filter.py                # Regex pre-filter & Groq SDK LLM tiering
 │   ├── mailer.py                # Tiered plain-text formatting & Gmail SMTP
-│   └── sources/                 # Company registry (__init__.py) + 11 ATS/site fetchers
+│   └── sources/                 # Company registry (__init__.py) + 12 ATS/site fetchers
 └── tests/                       # Offline unit tests
 ```
 
