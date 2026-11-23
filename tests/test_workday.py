@@ -196,3 +196,49 @@ def test_workday_postings_without_path_or_title_are_skipped_not_errors(monkeypat
 
     jobs = _fetch_with(monkeypatch, handler)
     assert [j["id"] for j in jobs] == ["JR1"]
+
+
+def test_workday_location_leaf_missing_id_or_descriptor_raises(monkeypatch):
+    import pytest
+
+    facets = {
+        "facets": [
+            {
+                "facetParameter": "locationMainGroup",
+                "values": [
+                    {
+                        "facetParameter": "locations",
+                        "values": [{"id": "tm"}],
+                    }
+                ],
+            }
+        ]
+    }
+    with pytest.raises(ValueError, match="location facet"):
+        _fetch_with(monkeypatch, lambda req: httpx.Response(200, json=facets))
+
+
+def test_workday_first_page_missing_total_raises(monkeypatch):
+    import pytest
+
+    facets = {
+        "facets": [
+            {
+                "facetParameter": "locationMainGroup",
+                "values": [
+                    {
+                        "facetParameter": "locations",
+                        "values": [{"id": "tm", "descriptor": "Romania, Timisoara"}],
+                    }
+                ],
+            }
+        ]
+    }
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        if json.loads(req.content)["appliedFacets"] == {}:
+            return httpx.Response(200, json=facets)
+        return httpx.Response(200, json={"jobPostings": [posting(1)]})
+
+    with pytest.raises(ValueError, match="total"):
+        _fetch_with(monkeypatch, handler)

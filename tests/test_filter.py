@@ -361,3 +361,10 @@ def test_client_base_url_strips_openai_v1_suffix(monkeypatch, raw, expected):
     monkeypatch.setenv("LLM_API_KEY", "k")
     monkeypatch.setenv("LLM_BASE_URL", raw)
     assert str(_client().base_url).rstrip("/") == expected
+
+
+def test_timeout_error_with_empty_cause_str_does_not_render_blank(monkeypatch):
+    err = groq.APITimeoutError(request=REQ)
+    err.__cause__ = httpx.ReadTimeout("")
+    note = fallback(monkeypatch, err)
+    assert note == "llm filter broke: could not reach Groq: ReadTimeout"

@@ -43,6 +43,9 @@ def fetch(
     # Raises StopIteration if Workday changes the facet shape (better than silently returning []).
     group = next(f for f in facets if f.facetParameter == "locationMainGroup")
     locations = next(g for g in group.values if g.facetParameter == "locations").values
+    for v in locations:
+        if v.id is None or v.descriptor is None:
+            raise ValueError("Workday location facet missing id or descriptor")
     matched = [
         v
         for v in locations
@@ -58,6 +61,8 @@ def fetch(
             HTTP.post(url, json=body).raise_for_status().json()
         )
         if body["offset"] == 0:
+            if "total" not in page.model_fields_set:
+                raise ValueError("Workday first page missing total")
             total = page.total
         for p in page.jobPostings:
             if p.externalPath is None or p.title is None:

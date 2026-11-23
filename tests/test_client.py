@@ -77,3 +77,20 @@ def test_default_client_keeps_headers_and_redirects():
 
     assert "Mozilla" in HTTP.headers["User-Agent"]
     assert HTTP.follow_redirects is True
+
+
+def test_default_retry_caps_huge_retry_after_at_30s(monkeypatch):
+    sleeps: list[float] = []
+    monkeypatch.setattr("httpx_retries.retry.time.sleep", sleeps.append)
+    calls = 0
+
+    def handler(req: httpx.Request) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return httpx.Response(429, headers={"Retry-After": "3600"})
+        return httpx.Response(200, text="ok")
+
+    client = build_client(httpx.MockTransport(handler))
+    assert client.get(URL).text == "ok"
+    assert sleeps == [30.0]

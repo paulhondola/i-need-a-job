@@ -98,7 +98,12 @@ def describe_llm_error(exc: Exception) -> str:
             return f"bad request: {error.get('code')}: {error.get('message')}"
         return f"bad request: {exc.message}"
     if isinstance(exc, groq.APIConnectionError):
-        return f"could not reach Groq: {exc.__cause__ or exc.message}"
+        cause = (
+            (str(exc.__cause__) if exc.__cause__ else "")
+            or (type(exc.__cause__).__name__ if exc.__cause__ else "")
+            or exc.message
+        )
+        return f"could not reach Groq: {cause}"
     if isinstance(exc, groq.APIStatusError):
         return f"Groq {exc.status_code}: {exc.message}"
     return describe_error(exc)
