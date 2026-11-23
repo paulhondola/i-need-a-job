@@ -3,7 +3,10 @@ name = "job-radar"
 version = "0"
 requires-python = ">=3.12"
 dependencies = [
+    "groq>=1.7.0",
     "httpx",
+    "httpx-retries>=0.6.0",
+    "pydantic>=2.14.4",
     "python-dotenv>=1.2.4",
 ]
 
