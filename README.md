@@ -2,13 +2,13 @@
 
 A stateless daily job radar that queries employers' careers APIs directly, filters and ranks matching roles with a regex + LLM pipeline, and emails a plain-text digest via GitHub Actions.
 
-Out of the box, it watches **25 employers across Romania** (defaulting to **Timișoara**, configurable to any Romanian city, multiple cities, or all of Romania) for early-career software, AI, and data roles — and is structured so you can fork it and adapt it to your own profile, company list, or country.
+Out of the box, it watches **26 employers across Romania** (defaulting to **Timișoara**, configurable to any Romanian city, multiple cities, or all of Romania) for early-career software, AI, and data roles — and is structured so you can fork it and adapt it to your own profile, company list, or country.
 
 ## Features
 
-- **Direct ATS APIs, no browser scraping** — talks to JSON/XML/RSS endpoints across 9 reusable ATS adapters (`Eightfold`, `Greenhouse`, `Lever`, `Oracle Recruiting Cloud`, `Personio`, `SAP SuccessFactors`, `SmartRecruiters`, `Teamtailor`, `Workday`) plus 3 custom career boards.
+- **Direct ATS APIs, no browser scraping** — talks to JSON/XML/RSS endpoints across 9 reusable ATS adapters (`Eightfold`, `Greenhouse`, `Lever`, `Oracle Recruiting Cloud`, `Personio`, `SAP SuccessFactors`, `SmartRecruiters`, `Teamtailor`, `Workday`) plus 4 custom career boards.
 - **Flexible Romanian city filtering** — filter by one city, multiple cities (`timisoara,cluj`), or country-wide (`all` / `romania`), with built-in diacritic folding and aliases for 15 Romanian tech hubs plus automatic inclusion of Romania-remote roles.
-- **Concurrent & fault-isolated** — fetches all 26 endpoints in parallel (`8` worker threads). If one board breaks, the others still deliver and the error is appended to the bottom of that day's email (`<source> check broke: ...`).
+- **Concurrent & fault-isolated** — fetches all 27 endpoints in parallel (`8` worker threads). If one board breaks, the others still deliver and the error is appended to the bottom of that day's email (`<source> check broke: ...`).
 - **Stateless daily digest** — no database or state-commit churn; each run sends the current filtered openings and stays silent if nothing matches (and nothing broke).
 - **Two-stage hybrid filtering** — a deterministic regex pre-filter removes obvious mismatches at zero token cost before Groq's LLM API classifies surviving titles against [`preferences.md`](preferences.md) into `BEST MATCHES`, `OTHER TECH ROLES`, or dropped.
 - **Graceful LLM fallback** — if `LLM_API_KEY` is missing or Groq errors/rate-limits, all regex-surviving jobs still arrive under `OTHER TECH ROLES` with a specific `llm filter broke: ...` note (and `json_validate_failed` glitches are automatically retried once).
@@ -17,7 +17,7 @@ Out of the box, it watches **25 employers across Romania** (defaulting to **Timi
 ## How It Works
 
 ```text
-26 company endpoints (8 threads, filtered by CityFilter in cities.py)
+27 company endpoints (8 threads, filtered by CityFilter in cities.py)
   └─► per-source deduplication & error collection (state.py)
         └─► regex pre-filter: drop senior/non-tech/embedded/German titles (filter.py)
               └─► LLM tiering in chunks of 200 using preferences.md (filter.py)
@@ -164,12 +164,13 @@ Tracked companies live in `FETCHERS` inside [`src/job_radar/sources/__init__.py`
 Any Romanian city works without code edits. To adapt the repo to another country:
 
 1. **City catalog & country matching:** update `ROMANIAN_CITIES`, `DEFAULT_CITY_FILTER`, and the `Romania`/`RO` checks in [`src/job_radar/cities.py`](src/job_radar/cities.py).
-2. **Country-scoped API queries in 5 fetchers:** update or remove the Romania query parameters in:
+2. **Country-scoped API queries in 6 fetchers:** update or remove the Romania query parameters in:
    - [`src/job_radar/sources/eightfold.py`](src/job_radar/sources/eightfold.py) (`location="Romania"`)
    - [`src/job_radar/sources/smartrecruiters.py`](src/job_radar/sources/smartrecruiters.py) (`country="ro"`)
    - [`src/job_radar/sources/beesite.py`](src/job_radar/sources/beesite.py) (Porsche `Country=176`)
    - [`src/job_radar/sources/telekom.py`](src/job_radar/sources/telekom.py) (`location="Romania"`)
    - [`src/job_radar/sources/rinf.py`](src/job_radar/sources/rinf.py) (`country="Romania"` when `--city all`)
+   - [`src/job_radar/sources/ibm.py`](src/job_radar/sources/ibm.py) (`field_keyword_05` country facet and remote location label)
 
 The other 7 adapters (`greenhouse`, `lever`, `oracle`, `personio`, `successfactors`, `teamtailor`, `workday`) are already driven purely by `CityFilter`.
 
@@ -181,7 +182,7 @@ The other 7 adapters (`greenhouse`, `lever`, `oracle`, `personio`, `successfacto
 ## Tracked Companies (Default List)
 
 <details>
-<summary>25 companies / 26 endpoints currently configured (click to expand)</summary>
+<summary>26 companies / 27 endpoints currently configured (click to expand)</summary>
 
 | Company | Adapter | Notes |
 | --- | --- | --- |
@@ -197,6 +198,7 @@ The other 7 adapters (`greenhouse`, `lever`, `oracle`, `personio`, `successfacto
 | Everseen | `lever` | EU Lever host (`api.eu.lever.co`) |
 | EY | `successfactors` | |
 | Huf | `successfactors` | |
+| IBM | `ibm` | IBM Careers JSON search API with structured multi-city locations |
 | Intel | `workday` | |
 | Manage Now | `personio` | |
 | Nagarro | `smartrecruiters` | |
@@ -233,7 +235,7 @@ The other 7 adapters (`greenhouse`, `lever`, `oracle`, `personio`, `successfacto
 │   ├── state.py                 # Per-source output validation, deduplication & error collection
 │   ├── filter.py                # Regex pre-filter & Groq SDK LLM tiering
 │   ├── mailer.py                # Tiered plain-text formatting & Gmail SMTP
-│   └── sources/                 # Company registry (__init__.py) + 12 ATS/site fetchers
+│   └── sources/                 # Company registry (__init__.py) + 13 ATS/site fetchers
 └── tests/                       # Offline unit tests
 ```
 

@@ -11,6 +11,7 @@ from job_radar.sources import (
     beesite,
     eightfold,
     greenhouse,
+    ibm,
     lever,
     oracle,
     personio,
@@ -110,4 +111,5 @@ FETCHERS: dict[str, Fetcher] = {
         domain="qualcomm.com",
         company="Qualcomm",
     ),
+    "IBM": ibm.fetch,
 }
